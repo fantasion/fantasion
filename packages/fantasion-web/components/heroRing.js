@@ -168,7 +168,8 @@ export const HeroRing = ({ photos = [] }) => {
       if (!glowImg || alpha <= 0 || progress <= 0) {
         return
       }
-      const head = SWEEP_START + (SWEEP_END - SWEEP_START) * Math.min(1, progress)
+      const head =
+        SWEEP_START + (SWEEP_END - SWEEP_START) * Math.min(1, progress)
       glowCtx.save()
       glowCtx.globalAlpha = alpha
       if (progress < 1) {

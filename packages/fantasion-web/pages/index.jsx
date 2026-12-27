@@ -59,7 +59,10 @@ const Home = ({ aboutUs, expeditions, flavourTexts, ringPhotos }) => {
         title={t('fantasion-title')}
         description={t('fantasion-general-description')}
       />
-      <HomeFlavour flavourTexts={flavourTexts.results} ringPhotos={ringPhotos} />
+      <HomeFlavour
+        flavourTexts={flavourTexts.results}
+        ringPhotos={ringPhotos}
+      />
       <ExpeditionList
         className={styles.expeditionList}
         expeditions={expeditions}
