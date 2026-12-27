@@ -64,33 +64,27 @@
   margin: calc($spacer * 2);
 }
 
-.flavourText {
-  font-style: italic;
-  font-size: $h4-font-size;
-  text-align: center;
-  transition: height .2s;
-  overflow: hidden;
-}
-
-.flavourLine {
-  display: block;
-  min-height: 1rem;
-}
-
-.flavourQuote {
-  &, & * {
-    display: inline;
-  }
-}
-
 .missionText {
   font-size: $spacer * 2;
   font-weight: bold;
+  margin-bottom: 0.65rem;
+}
+
+.missionLead {
+  color: rgba(42, 34, 28, 0.88);
+  font-size: $spacer * 1.35;
+  font-style: italic;
+  line-height: 1.45;
+  margin-bottom: 0;
 }
 
 @media (min-width: 400px) {
   .missionText {
     font-size: $spacer * 3;
+  }
+
+  .missionLead {
+    font-size: $spacer * 1.6;
   }
 }
 
