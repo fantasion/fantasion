@@ -17,11 +17,20 @@ const HOLE = {
 const SWEEP_START = (176 * Math.PI) / 180
 const SWEEP_END = (2 * Math.PI) / 180
 const BAND_SCALE = 1.28
-const LIGHT_MS = 4800
-const HOLD_MS = 500
-const FADE_MS = 900
-const DARK_MS = 280
+const LIGHT_MS = 5200
+const HOLD_MS = 700
+const FADE_MS = 1100
+const DARK_MS = 320
 const CYCLE_MS = LIGHT_MS + HOLD_MS + FADE_MS + DARK_MS
+const PREHEAT = 0.045
+const KINDLE = 0.11
+const FRONT_END = 1 + KINDLE
+const FALLBACK_PHOTOS = [
+  '/ring-fallback-1.jpg',
+  '/ring-fallback-2.jpg',
+  '/ring-fallback-3.jpg',
+]
+const SWEEP = buildSweep()
 
 const loadImage = (src) =>
   new Promise((resolve, reject) => {
@@ -33,6 +42,67 @@ const loadImage = (src) =>
     img.onerror = () => reject(new Error(src))
     img.src = src
   })
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+const smoothstep = (value) => {
+  const t = clamp(value, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+const easeTravel = (value) => {
+  const t = clamp(value, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+function buildSweep() {
+  const steps = 240
+  const arcs = [0]
+  let prevX = 0
+  let prevY = 0
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = SWEEP_START + (SWEEP_END - SWEEP_START) * (i / steps)
+    const x = HOLE.cx + Math.cos(angle) * HOLE.rx * BAND_SCALE
+    const y = HOLE.cy + Math.sin(angle) * HOLE.ry * BAND_SCALE
+    if (i > 0) {
+      arcs.push(arcs[arcs.length - 1] + Math.hypot(x - prevX, y - prevY))
+    }
+    prevX = x
+    prevY = y
+  }
+  return { arcs, total: arcs[arcs.length - 1] }
+}
+
+const arcFraction = (t) => {
+  const scaled = clamp(t, 0, 1) * (SWEEP.arcs.length - 1)
+  const index = Math.min(SWEEP.arcs.length - 2, Math.floor(scaled))
+  const local = scaled - index
+  const arc =
+    SWEEP.arcs[index] + (SWEEP.arcs[index + 1] - SWEEP.arcs[index]) * local
+  return arc / SWEEP.total
+}
+
+const sweepPosition = (x, y) => {
+  let angle = Math.atan2((y - HOLE.cy) / HOLE.ry, (x - HOLE.cx) / HOLE.rx)
+  if (angle < 0) {
+    angle += Math.PI * 2
+  }
+  return arcFraction((SWEEP_START - angle) / (SWEEP_START - SWEEP_END))
+}
+
+const heatAt = (position, head) => {
+  const ahead = head - position
+  if (ahead <= -PREHEAT) {
+    return 0
+  }
+  if (ahead < 0) {
+    return 0.2 * smoothstep((ahead + PREHEAT) / PREHEAT)
+  }
+  if (ahead < KINDLE) {
+    return 0.2 + 0.8 * smoothstep(ahead / KINDLE)
+  }
+  return 1
+}
 
 const drawCoverHole = (target, img) => {
   const scale = Math.max(HOLE.w / img.naturalWidth, HOLE.h / img.naturalHeight)
@@ -72,34 +142,6 @@ const applyMemoryVision = (target) => {
   target.restore()
 }
 
-const clipNormalSide = (target, angle, side) => {
-  const px = HOLE.cx + Math.cos(angle) * HOLE.rx * BAND_SCALE
-  const py = HOLE.cy + Math.sin(angle) * HOLE.ry * BAND_SCALE
-  let tx = -HOLE.rx * Math.sin(angle) * side
-  let ty = HOLE.ry * Math.cos(angle) * side
-  const tangent = Math.hypot(tx, ty) || 1
-  tx /= tangent
-  ty /= tangent
-  let nx = HOLE.ry * Math.cos(angle)
-  let ny = HOLE.rx * Math.sin(angle)
-  const normal = Math.hypot(nx, ny) || 1
-  nx /= normal
-  ny /= normal
-  const reach = 1400
-  target.beginPath()
-  target.moveTo(px + nx * reach, py + ny * reach)
-  target.lineTo(px - nx * reach, py - ny * reach)
-  target.lineTo(px - nx * reach + tx * reach, py - ny * reach + ty * reach)
-  target.lineTo(px + nx * reach + tx * reach, py + ny * reach + ty * reach)
-  target.closePath()
-  target.clip()
-}
-
-const clipSweep = (target, from, to) => {
-  clipNormalSide(target, from, -1)
-  clipNormalSide(target, to, 1)
-}
-
 export const HeroRing = ({ photos = [] }) => {
   const photoCanvasRef = useRef(null)
   const glowCanvasRef = useRef(null)
@@ -117,6 +159,7 @@ export const HeroRing = ({ photos = [] }) => {
     buffer.width = WIDTH
     buffer.height = HEIGHT
     const bufferCtx = buffer.getContext('2d')
+    const heatFrame = glowCtx.createImageData(WIDTH, HEIGHT)
 
     let stopped = false
     let frame = 0
@@ -128,6 +171,8 @@ export const HeroRing = ({ photos = [] }) => {
     let sources = []
     let mask = null
     let glowImg = null
+    let glowBase = null
+    let glowPixels = null
 
     const renderPhoto = (img) => {
       bufferCtx.clearRect(0, 0, WIDTH, HEIGHT)
@@ -163,29 +208,66 @@ export const HeroRing = ({ photos = [] }) => {
       }
     }
 
-    const drawGlow = (progress, alpha) => {
+    const prepareGlow = (img) => {
+      const off = document.createElement('canvas')
+      off.width = WIDTH
+      off.height = HEIGHT
+      const offCtx = off.getContext('2d')
+      offCtx.drawImage(img, 0, 0, WIDTH, HEIGHT)
+      glowBase = offCtx.getImageData(0, 0, WIDTH, HEIGHT)
+      const pixels = []
+      const data = glowBase.data
+      for (let y = 0; y < HEIGHT; y += 1) {
+        for (let x = 0; x < WIDTH; x += 1) {
+          const i = (y * WIDTH + x) * 4
+          if (data[i + 3] < 8) {
+            continue
+          }
+          pixels.push(i, sweepPosition(x + 0.5, y + 0.5))
+        }
+      }
+      glowPixels = pixels
+    }
+
+    const paintHeat = (head, cool, bloom) => {
+      const src = glowBase.data
+      const dst = heatFrame.data
+      dst.fill(0)
+      for (let p = 0; p < glowPixels.length; p += 2) {
+        const i = glowPixels[p]
+        const heat = cool < 1 ? cool : heatAt(glowPixels[p + 1], head)
+        if (heat <= 0) {
+          continue
+        }
+        const ember = 0.28 + 0.72 * heat
+        dst[i] = src[i] * (0.38 + 0.62 * ember)
+        dst[i + 1] = src[i + 1] * (0.16 + 0.84 * ember)
+        dst[i + 2] = src[i + 2] * (0.08 + 0.92 * ember)
+        dst[i + 3] = src[i + 3] * heat
+        if (bloom && head < FRONT_END) {
+          const delta = head - glowPixels[p + 1]
+          if (delta > -0.012 && delta < 0.05) {
+            const spark = 1 - Math.abs(delta - 0.012) / 0.038
+            if (spark > 0) {
+              dst[i] = Math.min(255, dst[i] + 42 * spark * heat)
+              dst[i + 1] = Math.min(255, dst[i + 1] + 18 * spark * heat)
+            }
+          }
+        }
+      }
+      glowCtx.putImageData(heatFrame, 0, 0)
+    }
+
+    const drawGlow = (head, alpha, cooling) => {
       glowCtx.clearRect(0, 0, WIDTH, HEIGHT)
-      if (!glowImg || alpha <= 0 || progress <= 0) {
+      if (!glowImg || !glowBase || alpha <= 0) {
         return
       }
-      const head =
-        SWEEP_START + (SWEEP_END - SWEEP_START) * Math.min(1, progress)
-      glowCtx.save()
-      glowCtx.globalAlpha = alpha
-      if (progress < 1) {
-        clipSweep(glowCtx, SWEEP_START, head)
-      }
-      glowCtx.drawImage(glowImg, 0, 0, WIDTH, HEIGHT)
-      glowCtx.restore()
-      if (progress < 1) {
-        const trail = head - (SWEEP_END - SWEEP_START) * 0.05
-        glowCtx.save()
-        glowCtx.globalCompositeOperation = 'lighter'
-        glowCtx.globalAlpha = 0.42 * alpha
-        clipSweep(glowCtx, trail, head)
+      if (!cooling && head >= FRONT_END && alpha >= 1) {
         glowCtx.drawImage(glowImg, 0, 0, WIDTH, HEIGHT)
-        glowCtx.restore()
+        return
       }
+      paintHeat(head, cooling ? alpha : 1, !cooling)
     }
 
     const paint = (now) => {
@@ -202,18 +284,20 @@ export const HeroRing = ({ photos = [] }) => {
         photoSwitched = false
       }
 
-      let progress = 0
+      let head = 0
       let glowAlpha = 0
+      let cooling = false
       if (elapsed < LIGHT_MS) {
-        progress = elapsed / LIGHT_MS
+        head = easeTravel(elapsed / LIGHT_MS) * FRONT_END
         glowAlpha = 1
       } else if (elapsed < LIGHT_MS + HOLD_MS) {
-        progress = 1
+        head = FRONT_END
         glowAlpha = 1
       } else if (elapsed < LIGHT_MS + HOLD_MS + FADE_MS) {
         const t = (elapsed - LIGHT_MS - HOLD_MS) / FADE_MS
-        progress = 1
-        glowAlpha = 1 - t
+        head = FRONT_END
+        glowAlpha = 1 - smoothstep(t)
+        cooling = true
         if (!photoSwitched && sources.length > 1) {
           fadingFrom = index
           index = (index + 1) % sources.length
@@ -223,7 +307,7 @@ export const HeroRing = ({ photos = [] }) => {
       }
 
       paintPhotos(now)
-      drawGlow(progress, glowAlpha)
+      drawGlow(head, glowAlpha, cooling)
       frame = requestAnimationFrame(paint)
     }
 
@@ -238,8 +322,25 @@ export const HeroRing = ({ photos = [] }) => {
         }
         mask = loadedMask
         glowImg = loadedGlow
+        prepareGlow(loadedGlow)
         sources = loadedPhotos.filter(Boolean)
-        frame = requestAnimationFrame(paint)
+        if (sources.length) {
+          frame = requestAnimationFrame(paint)
+          return
+        }
+        Promise.all(
+          FALLBACK_PHOTOS.map((src) => loadImage(src).catch(() => null))
+        )
+          .then((loadedFallbacks) => {
+            if (stopped) {
+              return
+            }
+            sources = loadedFallbacks.filter(Boolean)
+            frame = requestAnimationFrame(paint)
+          })
+          .catch(() => {
+            frame = requestAnimationFrame(paint)
+          })
       })
       .catch(() => {})
 
