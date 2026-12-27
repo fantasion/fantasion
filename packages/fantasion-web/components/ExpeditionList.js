@@ -59,15 +59,14 @@ const Expedition = ({ expedition }) => {
         </div>
       </Col>
       {expedition.media.length === 0 ? null : (
-        <Col
-          md={6}
-          className={classnames(
-            'd-flex align-items-center',
-            styles.galleryColumn
-          )}
-        >
+        <Col md={6} className={classnames('d-flex', styles.galleryColumn)}>
           <Linker route="expeditionDetail" params={params}>
-            <SlideShowGallery as="a" media={expedition.media} square />
+            <SlideShowGallery
+              as="a"
+              className={styles.gallery}
+              media={expedition.media.slice(0, 1)}
+              square
+            />
           </Linker>
         </Col>
       )}

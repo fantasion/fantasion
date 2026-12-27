@@ -26,6 +26,7 @@
 
 .bgShapes {
   position: relative;
+  padding-bottom: 0.75rem;
   & > div {
     position: relative;
     z-index: 3;
@@ -63,33 +64,77 @@
   margin: calc($spacer * 2);
 }
 
-.flavourText {
-  font-style: italic;
-  font-size: $h4-font-size;
-  text-align: center;
-  transition: height .2s;
-  overflow: hidden;
-}
-
-.flavourLine {
-  display: block;
-  min-height: 1rem;
-}
-
-.flavourQuote {
-  &, & * {
-    display: inline;
-  }
-}
-
 .missionText {
   font-size: $spacer * 2;
   font-weight: bold;
+  margin-bottom: 0.65rem;
+}
+
+.missionLead {
+  color: rgba(42, 34, 28, 0.88);
+  font-size: $spacer * 1.35;
+  font-style: italic;
+  line-height: 1.45;
+  margin-bottom: 0;
 }
 
 @media (min-width: 400px) {
   .missionText {
     font-size: $spacer * 3;
+  }
+
+  .missionLead {
+    font-size: $spacer * 1.6;
+  }
+}
+
+.heroRing {
+  position: relative;
+  width: min(100%, 24.5rem);
+  margin: 0.35rem auto 0.15rem;
+  aspect-ratio: 814 / 929;
+  z-index: 10;
+}
+
+.heroRingPhotos,
+.heroRingFrame,
+.heroRingGlow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.heroRingPhotos,
+.heroRingGlow {
+  display: block;
+}
+
+.heroRingFrame {
+  object-fit: fill;
+  filter: drop-shadow(0 0 1rem rgba(0, 0, 0, 0.33));
+}
+
+@media screen and (min-width: map-get($grid-breakpoints, 'md')) {
+  .heroRing {
+    width: min(100%, 23.5rem);
+    margin-top: 0;
+    margin-bottom: 0.2rem;
+  }
+}
+
+@media screen and (min-width: map-get($grid-breakpoints, 'lg')) {
+  .heroRing {
+    width: min(96%, 31rem);
+    margin-bottom: 0.25rem;
+  }
+}
+
+@media screen and (min-width: map-get($grid-breakpoints, 'xl')) {
+  .heroRing {
+    width: min(94%, 33.5rem);
+    margin-bottom: 0.3rem;
   }
 }
 

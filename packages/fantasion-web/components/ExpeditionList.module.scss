@@ -5,6 +5,33 @@
   padding: 0;
 }
 
+.gallery {
+  display: block;
+  width: 100%;
+}
+
+@media (min-width: map-get($grid-breakpoints, 'md')) {
+  .galleryColumn {
+    align-items: stretch;
+  }
+
+  .gallery {
+    height: 100%;
+
+    &::after {
+      display: none;
+    }
+
+    img {
+      display: block;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      width: 100%;
+    }
+  }
+}
+
 .descriptionColumn {
   position: relative;
   z-index: 10;
