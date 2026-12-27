@@ -7,6 +7,7 @@ import Row from 'react-bootstrap/Row'
 import { Link } from './links'
 import { Heading, useRotatingIndex } from './media'
 import { MarkdownContent } from './content'
+import { HeroRing } from './heroRing'
 import { useEffect, useState, useRef } from 'react'
 import { useTranslation } from 'next-i18next'
 
@@ -52,15 +53,7 @@ const FlavourTextCarousel = ({ flavourTexts, ...props }) => {
   )
 }
 
-const Witcher = () => {
-  return (
-    <div className={styles.witcher}>
-      <div className={styles.witcherEyes} />
-    </div>
-  )
-}
-
-export const HomeFlavour = ({ flavourTexts }) => {
+export const HomeFlavour = ({ flavourTexts, ringPhotos = [] }) => {
   const { t } = useTranslation()
   return (
     <div className={styles.bgShapes}>
@@ -79,7 +72,7 @@ export const HomeFlavour = ({ flavourTexts }) => {
             </div>
           </Col>
           <Col xs={12} md={6}>
-            <Witcher />
+            <HeroRing photos={ringPhotos} />
           </Col>
         </Row>
       </Container>
